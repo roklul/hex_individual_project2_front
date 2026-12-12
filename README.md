@@ -1,3 +1,61 @@
 # CarnivalTix 奇想售票平台｜前端
 
 六角學院單人專題 #B-S-5（專題 03 活動票務系統）的前端。後端與資料庫在 [hex_individual_project2_db](https://github.com/roklul/hex_individual_project2_db)。
+
+Vue 3（Composition API）+ Vite + Pinia + Vue Router + Bootstrap 5.3 + Sass，樣式沿用課程範例 06-carnival-style（嘉年華主題樂園）。
+
+## 啟動
+
+需求：Node.js 22.18 以上（或 24.12 以上）。
+
+```bash
+cd hex_individual_project2_front
+cp .env.example .env   # VITE_API_BASE_URL 預設 http://localhost:3000/api
+npm install
+npm run dev            # http://localhost:5173
+```
+
+| 指令 | 用途 |
+| --- | --- |
+| `npm run dev` | 開發伺服器 |
+| `npm run build` | 打包到 `dist/` |
+| `npm run preview` | 預覽打包結果 |
+| `npm run test:unit` | Vitest 單元測試 |
+| `npm run lint` | oxlint + ESLint（會自動修正） |
+| `npm run format` | Prettier 格式化 `src/` |
+
+## 目錄
+
+```txt
+src/
+├─ api/             # axios 實例（自動帶 JWT）與各組 API 函式
+├─ assets/styles/   # Sass：main.scss 進入點、_variables（design token）、_base、components/、pages/
+├─ components/      # 共用元件（layout/ 為頁首、頁尾、Logo）
+├─ constants/       # MAX_TICKETS_PER_ORDER = 4、角色常數
+├─ router/          # 路由與 Navigation Guard（requiresAuth、roles、guestOnly）
+├─ stores/          # Pinia：auth（token、user、role）
+└─ views/           # 頁面；organizer/ 為主辦方後台與掃碼驗票
+```
+
+## 路由
+
+| 路徑 | 頁面 | 權限 |
+| --- | --- | --- |
+| `/` | 首頁 | 公開 |
+| `/events` | 活動列表與搜尋 | 公開 |
+| `/events/:id` | 活動詳情、購票、評論提問 | 公開（購票需登入） |
+| `/tickets` | 我的票夾 | member |
+| `/login`、`/register` | 登入、註冊 | 未登入 |
+| `/organizer` | 主辦方後台（活動管理／銷售與收入／提問回覆三分頁） | organizer |
+| `/organizer/scan` | 掃碼驗票（vue-qrcode-reader） | organizer |
+
+## 樣式
+
+- 只在 `assets/styles/_variables.scss` 改 Bootstrap 變數；元件與頁面一律引用變數，不寫死色碼。
+- 招牌元件：`.admit`（四角內凹立體入場票）、`.stamp`（入場章蓋印回彈），詳見範例站 `guideline.html`。
+- 新頁面樣式放 `assets/styles/pages/_xxx.scss`，class 加頁面前綴，並在 `main.scss` 底部 `@import`。
+- Bootstrap 5.3 仍用 Sass `@import`，`vite.config.js` 已關閉相關棄用警告。
+
+## 掃碼驗票
+
+手機後鏡頭需要 HTTPS（`localhost` 例外），實機測試請用 Cloudflare Pages／Vercel 的 HTTPS Preview。
