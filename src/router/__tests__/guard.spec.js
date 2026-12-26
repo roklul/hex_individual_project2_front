@@ -31,4 +31,15 @@ describe('router navigation guard', () => {
     await router.push('/organizer/scan')
     expect(router.currentRoute.value.name).toBe('organizer-scan')
   })
+
+  it('/events 轉到首頁並保留查詢參數', async () => {
+    await router.push('/events?q=music')
+    expect(router.currentRoute.value.fullPath).toBe('/?q=music')
+  })
+
+  it('/register 轉到登入頁的註冊模式並保留 redirect', async () => {
+    await router.push('/register?redirect=/tickets')
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(router.currentRoute.value.query).toEqual({ redirect: '/tickets', mode: 'register' })
+  })
 })

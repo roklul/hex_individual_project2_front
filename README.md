@@ -10,7 +10,7 @@ Vue 3（Composition API）+ Vite + Pinia + Vue Router + Bootstrap 5.3 + Sass，�
 
 ```bash
 cd hex_individual_project2_front
-cp .env.example .env   # VITE_API_BASE_URL 預設 http://localhost:3000/api
+cp .env.example .env   # VITE_API_BASE_URL 預設 http://localhost:3000/api/v1
 npm install
 npm run dev            # http://localhost:5173
 ```
@@ -41,13 +41,14 @@ src/
 
 | 路徑 | 頁面 | 權限 |
 | --- | --- | --- |
-| `/` | 首頁 | 公開 |
-| `/events` | 活動列表與搜尋 | 公開 |
+| `/` | 首頁（活動列表） | 公開 |
 | `/events/:id` | 活動詳情、購票、評論提問 | 公開（購票需登入） |
 | `/tickets` | 我的票夾 | member |
-| `/login`、`/register` | 登入、註冊 | 未登入 |
+| `/login` | 登入／註冊（同頁切換） | 未登入 |
 | `/organizer` | 主辦方後台（活動管理／銷售與收入／提問回覆三分頁） | organizer |
 | `/organizer/scan` | 掃碼驗票（vue-qrcode-reader） | organizer |
+
+舊網址 `/events` 轉到 `/`，`/register` 轉到 `/login?mode=register`。健康檢查 `/api/health` 不加 `/v1`，其餘 API 前綴為 `/api/v1`。
 
 ## 樣式
 

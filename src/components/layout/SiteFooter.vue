@@ -19,7 +19,7 @@ const year = new Date().getFullYear()
         <div class="col-6 col-md-4 col-lg-2 offset-lg-2">
           <h2 class="site-footer-title">購票者</h2>
           <ul class="list-unstyled site-footer-links mb-0">
-            <li><RouterLink :to="{ name: 'events' }">探索活動</RouterLink></li>
+            <li><RouterLink :to="{ name: 'home' }">探索活動</RouterLink></li>
             <li><RouterLink :to="{ name: 'my-tickets' }">我的票夾</RouterLink></li>
           </ul>
         </div>

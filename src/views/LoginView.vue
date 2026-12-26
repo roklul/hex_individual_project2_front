@@ -56,9 +56,6 @@ async function submit() {
       <button class="btn btn-primary" type="submit" :disabled="loading">
         {{ loading ? '登入中…' : '登入' }}
       </button>
-      <p class="mb-0 small">
-        還沒有帳號？<RouterLink :to="{ name: 'register' }">註冊新帳號</RouterLink>
-      </p>
     </form>
   </section>
 </template>

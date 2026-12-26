@@ -41,11 +41,8 @@ function logout() {
             <ul class="navbar-nav site-nav">
               <li class="nav-item">
                 <RouterLink class="nav-link" :to="{ name: 'home' }" exact-active-class="active"
-                  >首頁</RouterLink
+                  >探索活動</RouterLink
                 >
-              </li>
-              <li class="nav-item">
-                <RouterLink class="nav-link" :to="{ name: 'events' }">活動列表</RouterLink>
               </li>
               <li v-if="auth.isLoggedIn && !auth.isOrganizer" class="nav-item">
                 <RouterLink class="nav-link" :to="{ name: 'my-tickets' }">我的票夾</RouterLink>
@@ -72,11 +69,8 @@ function logout() {
                 <button class="btn btn-text" type="button" @click="logout">登出</button>
               </template>
               <template v-else>
-                <RouterLink class="btn btn-text site-login" :to="{ name: 'login' }"
-                  >登入</RouterLink
-                >
-                <RouterLink class="btn btn-primary btn-sm" :to="{ name: 'register' }"
-                  >註冊</RouterLink
+                <RouterLink class="btn btn-primary btn-sm" :to="{ name: 'login' }"
+                  >登入／註冊</RouterLink
                 >
               </template>
             </div>

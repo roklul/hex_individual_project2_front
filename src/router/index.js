@@ -8,9 +8,8 @@ const routes = [
   { path: '/', name: 'home', component: () => import('@/views/HomeView.vue') },
   {
     path: '/events',
-    name: 'events',
-    component: () => import('@/views/EventListView.vue'),
-    meta: { title: '活動列表' },
+    // 活動列表在首頁（六頁路由定案），保留舊網址轉址並帶上查詢參數
+    redirect: (to) => ({ name: 'home', query: to.query }),
   },
   {
     path: '/events/:id',
@@ -29,13 +28,12 @@ const routes = [
     path: '/login',
     name: 'login',
     component: () => import('@/views/LoginView.vue'),
-    meta: { title: '登入', guestOnly: true },
+    meta: { title: '登入／註冊', guestOnly: true },
   },
   {
     path: '/register',
-    name: 'register',
-    component: () => import('@/views/RegisterView.vue'),
-    meta: { title: '註冊', guestOnly: true },
+    // 登入與註冊同一頁切換
+    redirect: (to) => ({ name: 'login', query: { ...to.query, mode: 'register' } }),
   },
 
   // ---------- 主辦方後台 ----------
