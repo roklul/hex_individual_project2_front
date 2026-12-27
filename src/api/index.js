@@ -14,8 +14,7 @@ export const authApi = {
 export const eventApi = {
   list: async (params) =>
     useMock() ? (await getMock()).listEvents(params) : http.get('/events', { params }),
-  detail: async (id) =>
-    useMock() ? (await getMock()).eventDetail(id) : http.get(`/events/${id}`),
+  detail: async (id) => (useMock() ? (await getMock()).eventDetail(id) : http.get(`/events/${id}`)),
   comments: async (id) =>
     useMock() ? (await getMock()).comments(id) : http.get(`/events/${id}/comments`),
   addComment: async (id, data) =>

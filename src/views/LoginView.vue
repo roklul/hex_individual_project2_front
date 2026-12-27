@@ -64,8 +64,7 @@ async function submit() {
     }
 
     const safeRedirect = getSafeRedirect()
-    const fallback =
-      loggedUser?.role === ROLES.ORGANIZER ? { name: 'organizer' } : { name: 'home' }
+    const fallback = loggedUser?.role === ROLES.ORGANIZER ? { name: 'organizer' } : { name: 'home' }
     await router.push(safeRedirect || fallback)
   } catch (err) {
     errorMessage.value = getErrorMessage(

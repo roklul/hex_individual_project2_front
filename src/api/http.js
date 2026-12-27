@@ -26,11 +26,14 @@ export function getErrorMessage(err, fallback = '系統連線異常，請稍後�
   if (err?.code === 'ECONNABORTED') {
     return '雲端服務與資料庫喚醒超時，請再試一次'
   }
-  const data = err?.response?.data
+  if (!err?.response) {
+    return '無法連線到伺服器，請稍後再試'
+  }
+  const data = err.response.data
   if (typeof data?.message === 'string' && data.message.trim()) return data.message
   if (typeof data?.error === 'string' && data.error.trim()) return data.error
   if (Array.isArray(data?.errors) && data.errors[0]?.message) return data.errors[0].message
-  return err?.message || fallback
+  return fallback
 }
 
 export default http

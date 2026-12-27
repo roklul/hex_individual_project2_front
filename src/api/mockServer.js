@@ -44,7 +44,13 @@ function createInitialDb() {
         status: 'published',
         ticketTypes: [
           { id: 'tier-early', name: '早鳥搖滾票', price: 1200, totalStock: 50, remainingStock: 6 },
-          { id: 'tier-regular', name: '一般預售票', price: 1500, totalStock: 100, remainingStock: 42 },
+          {
+            id: 'tier-regular',
+            name: '一般預售票',
+            price: 1500,
+            totalStock: 100,
+            remainingStock: 42,
+          },
           { id: 'tier-vip', name: 'VIP 二樓座席', price: 2200, totalStock: 20, remainingStock: 0 },
         ],
       },
@@ -62,7 +68,13 @@ function createInitialDb() {
         endAt: '2027-01-25T16:30:00+08:00',
         status: 'published',
         ticketTypes: [
-          { id: 'tier-dance-a', name: '自由入座票', price: 950, totalStock: 80, remainingStock: 68 },
+          {
+            id: 'tier-dance-a',
+            name: '自由入座票',
+            price: 950,
+            totalStock: 80,
+            remainingStock: 68,
+          },
         ],
       },
       {

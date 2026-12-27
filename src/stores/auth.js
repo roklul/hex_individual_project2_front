@@ -30,16 +30,18 @@ function loadStoredUser() {
 
 export const useAuthStore = defineStore('auth', () => {
   const storedToken = tokenStorage.get()
-  const validInitialToken = storedToken && !isJwtExpired(storedToken) ? storedToken : null
-  if (!validInitialToken && storedToken) {
+  const validToken = storedToken && !isJwtExpired(storedToken) ? storedToken : null
+  const storedUser = validToken ? loadStoredUser() : null
+
+  if (storedToken && (!validToken || !storedUser)) {
     tokenStorage.clear()
     localStorage.removeItem(USER_KEY)
   }
 
-  const token = ref(validInitialToken)
-  const user = ref(validInitialToken ? loadStoredUser() : null)
+  const token = ref(storedUser ? validToken : null)
+  const user = ref(storedUser)
 
-  const isLoggedIn = computed(() => Boolean(token.value))
+  const isLoggedIn = computed(() => Boolean(token.value && user.value))
   const role = computed(() => user.value?.role ?? null)
   const isOrganizer = computed(() => role.value === ROLES.ORGANIZER)
 
