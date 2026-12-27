@@ -1,14 +1,43 @@
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
 import { authApi } from '@/api'
-import { tokenStorage } from '@/api/http'
+import { tokenStorage, USER_KEY } from '@/api/http'
 import { ROLES } from '@/constants'
 
-const USER_KEY = 'carnivaltix_user'
+function isJwtExpired(token) {
+  if (!token || typeof token !== 'string') return true
+  const parts = token.split('.')
+  if (parts.length !== 3) return false
+  try {
+    const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')))
+    if (typeof payload.exp === 'number') {
+      return payload.exp * 1000 <= Date.now()
+    }
+    return false
+  } catch {
+    return false
+  }
+}
+
+function loadStoredUser() {
+  try {
+    const raw = localStorage.getItem(USER_KEY)
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
 
 export const useAuthStore = defineStore('auth', () => {
-  const token = ref(tokenStorage.get())
-  const user = ref(JSON.parse(localStorage.getItem(USER_KEY) || 'null'))
+  const storedToken = tokenStorage.get()
+  const validInitialToken = storedToken && !isJwtExpired(storedToken) ? storedToken : null
+  if (!validInitialToken && storedToken) {
+    tokenStorage.clear()
+    localStorage.removeItem(USER_KEY)
+  }
+
+  const token = ref(validInitialToken)
+  const user = ref(validInitialToken ? loadStoredUser() : null)
 
   const isLoggedIn = computed(() => Boolean(token.value))
   const role = computed(() => user.value?.role ?? null)
@@ -27,6 +56,14 @@ export const useAuthStore = defineStore('auth', () => {
     return data.user
   }
 
+  async function register(payload) {
+    const { data } = await authApi.register(payload)
+    if (data?.token && data?.user) {
+      setSession(data)
+    }
+    return data
+  }
+
   function logout() {
     token.value = null
     user.value = null
@@ -34,5 +71,5 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem(USER_KEY)
   }
 
-  return { token, user, isLoggedIn, role, isOrganizer, login, logout }
+  return { token, user, isLoggedIn, role, isOrganizer, login, register, logout }
 })
