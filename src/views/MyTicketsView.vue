@@ -169,7 +169,7 @@ onMounted(loadTickets)
                 </div>
               </template>
 
-              <div class="p-4 text-center pb-5">
+              <div class="p-4 text-center" style="padding-bottom: 5.5rem !important">
                 <div class="bg-white p-3 rounded-4 d-inline-block border mb-3">
                   <img
                     v-if="qrMap[t.ticketCode || t.ticket_code]"

@@ -19,6 +19,7 @@ vi.mock('qrcode', () => ({
 }))
 
 vi.mock('vue-qrcode-reader', () => ({
+  setZXingModuleOverrides: vi.fn(),
   QrcodeStream: {
     name: 'QrcodeStream',
     props: ['paused'],
@@ -96,7 +97,7 @@ describe('MyTicketsView & TicketScanView', () => {
     expect(wrapper.text()).not.toContain('CTIX-2027-A8F1')
   })
 
-  it('掃碼頁支援手動輸入票號核銷並顯示蓋章結果', async () => {
+  it('掃碼頁支援手動輸入小寫票號並自動轉大寫核銷與顯示蓋章結果', async () => {
     const router = makeRouter()
     await router.push('/organizer/scan')
     await router.isReady()
@@ -106,10 +107,11 @@ describe('MyTicketsView & TicketScanView', () => {
     })
 
     const wrapper = mount(TicketScanView, { global: { plugins: [router] } })
-    await wrapper.find('#manualCode').setValue('CTIX-2027-A8F1')
+    await wrapper.find('#manualCode').setValue('ctix-2027-a8f1')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
+    expect(ticketApi.verify).toHaveBeenCalledWith('CTIX-2027-A8F1')
     expect(wrapper.text()).toContain('驗票成功')
     expect(wrapper.text()).toContain('CTIX-2027-A8F1')
   })

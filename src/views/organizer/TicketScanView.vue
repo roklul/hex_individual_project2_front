@@ -1,8 +1,14 @@
 <script setup>
 import { ref } from 'vue'
-import { QrcodeStream } from 'vue-qrcode-reader'
+import { QrcodeStream, setZXingModuleOverrides } from 'vue-qrcode-reader'
 import { ticketApi } from '@/api'
 import { getErrorMessage } from '@/api/http'
+
+// 改載入專案內打包的 zxing_reader.wasm，避免現場連不到外部 CDN
+setZXingModuleOverrides({
+  locateFile: (path, prefix) =>
+    path.endsWith('.wasm') ? '/wasm/zxing_reader.wasm' : `${prefix}${path}`,
+})
 
 // 手機後鏡頭需 HTTPS（localhost 例外），實機測試請用部署平台的 HTTPS Preview
 const paused = ref(false)
@@ -12,7 +18,9 @@ const cameraError = ref('')
 const scanResult = ref(null) // { ok: boolean, message: string, data?: object }
 
 async function verifyTicket(rawCode) {
-  const code = String(rawCode || '').trim()
+  const code = String(rawCode || '')
+    .trim()
+    .toUpperCase()
   if (!code || verifying.value) return
   verifying.value = true
   paused.value = true
@@ -103,19 +111,22 @@ function scanNext() {
 
       <div
         v-if="scanResult"
-        class="p-4 rounded-4 text-center text-white position-relative"
+        class="p-4 rounded-4 text-center text-white"
         :class="scanResult.ok ? 'bg-success' : 'bg-danger'"
         role="status"
       >
-        <span
-          class="stamp stamp-lg on-color"
-          :class="scanResult.ok ? 'is-success' : 'is-invalid'"
-          aria-hidden="true"
-        >
-          <i class="bi" :class="scanResult.ok ? 'bi-check-lg' : 'bi-x-lg'"></i>
-          <span class="stamp-text">{{ scanResult.ok ? '驗票成功' : '無效票券' }}</span>
-        </span>
-        <p class="fs-5 fw-bold mt-3 mb-1">{{ scanResult.message }}</p>
+        <div class="mb-3 d-flex justify-content-center">
+          <span
+            class="stamp stamp-lg on-color"
+            :class="scanResult.ok ? 'is-success' : 'is-invalid'"
+            aria-hidden="true"
+            style="position: static; transform: rotate(-6deg)"
+          >
+            <i class="bi" :class="scanResult.ok ? 'bi-check-lg' : 'bi-x-lg'"></i>
+            <span class="stamp-text">{{ scanResult.ok ? '驗票成功' : '無效票券' }}</span>
+          </span>
+        </div>
+        <p class="fs-5 fw-bold mb-1">{{ scanResult.message }}</p>
         <p v-if="scanResult.data?.eventTitle" class="small mb-1 opacity-75">
           {{ scanResult.data.eventTitle }}
         </p>
