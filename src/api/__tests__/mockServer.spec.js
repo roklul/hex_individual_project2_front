@@ -105,4 +105,48 @@ describe('mockServer organizer events & stock rules', () => {
     const t = myTickets.find((item) => item.eventId === 'demo-midnight-noise')
     expect(t.eventTitle).toBe('午夜噪音祭 Vol.7（改版場）')
   })
+
+  it('已發布或已下架的活動不能改回 draft，傳 sold_out 回 400', async () => {
+    await loginAs('organizer')
+    await expect(
+      mockApi.updateOrganizerEvent('demo-midnight-noise', { status: 'draft' }),
+    ).rejects.toMatchObject({ response: { status: 400 } })
+
+    await expect(
+      mockApi.updateOrganizerEvent('demo-winter-unplugged', { status: 'draft' }),
+    ).rejects.toMatchObject({ response: { status: 400 } })
+
+    await expect(
+      mockApi.updateOrganizerEvent('demo-midnight-noise', { status: 'sold_out' }),
+    ).rejects.toMatchObject({ response: { status: 400 } })
+  })
+
+  it('sold_out 活動下單回 409 OUT_OF_STOCK，draft 與 closed 維持 404', async () => {
+    await loginAs('member')
+    await expect(
+      mockApi.createOrder({ ticketTypeId: 'tier-market-1', quantity: 1 }),
+    ).rejects.toMatchObject({ response: { status: 409, data: { code: 'OUT_OF_STOCK' } } })
+
+    await expect(
+      mockApi.createOrder({ ticketTypeId: 'tier-winter-1', quantity: 1 }),
+    ).rejects.toMatchObject({ response: { status: 404 } })
+  })
+
+  it('mineTickets 的 CTIX-2026-PAST 指向獨立已結束活動，endAt 維持在過去', async () => {
+    await loginAs('member')
+    const { data: myTickets } = await mockApi.mineTickets()
+    const pastTicket = myTickets.find((t) => t.ticketCode === 'CTIX-2026-PAST')
+    expect(pastTicket).toBeTruthy()
+    expect(pastTicket.eventId).toBe('demo-winter-unplugged')
+    expect(new Date(pastTicket.endAt).getTime()).toBeLessThan(Date.now())
+  })
+
+  it('已售罄活動只改名稱不加張數時，仍維持 sold_out', async () => {
+    await loginAs('organizer')
+    const { data: updated } = await mockApi.updateOrganizerEvent('demo-riverside-market', {
+      title: '河岸星光手作市集（已售罄改名）',
+    })
+    expect(updated.status).toBe('sold_out')
+    expect(updated.remainingTotal).toBe(0)
+  })
 })

@@ -4,7 +4,7 @@ import EventForm from '@/components/organizer/EventForm.vue'
 import { fromTaipeiDateTimeLocal, toTaipeiDateTimeLocal } from '@/utils/taipeiTime'
 
 describe('EventForm & taipeiTime', () => {
-  it('草稿只填名稱可存並觸發 submit', async () => {
+  it('草稿只填名稱可存，空時間送 null 且不送出空白票種列', async () => {
     const wrapper = mount(EventForm)
     await wrapper.find('#evTitle').setValue('跨年暖身草稿')
 
@@ -15,6 +15,9 @@ describe('EventForm & taipeiTime', () => {
     expect(emitted).toBeTruthy()
     expect(emitted[0][0].title).toBe('跨年暖身草稿')
     expect(emitted[0][0].status).toBe('draft')
+    expect(emitted[0][0].startAt).toBeNull()
+    expect(emitted[0][0].endAt).toBeNull()
+    expect(emitted[0][0].ticketTypes).toEqual([])
   })
 
   it('缺欄位不能上架並於欄位旁顯示錯誤', async () => {
@@ -50,5 +53,43 @@ describe('EventForm & taipeiTime', () => {
 
     // 即使傳入 UTC Z 字串也正確換算成台北 +08:00
     expect(toTaipeiDateTimeLocal('2027-01-18T11:30:00.000Z')).toBe('2027-01-18T19:30')
+  })
+
+  it('編輯已下架活動顯示「儲存變更」與「上架」，不顯示「儲存草稿」且套用必填驗證', async () => {
+    const wrapper = mount(EventForm, {
+      props: {
+        initialEvent: {
+          id: 'ev-closed',
+          title: '已下架活動',
+          description: '',
+          category: '音樂演出',
+          city: '台北',
+          venue: 'Legacy Taipei',
+          startAt: '2027-02-01T19:00:00+08:00',
+          endAt: '2027-02-01T21:00:00+08:00',
+          status: 'closed',
+          ticketTypes: [
+            { id: 't1', name: '一般票', price: 500, totalStock: 10, remainingStock: 10 },
+          ],
+        },
+      },
+    })
+
+    const btnTexts = wrapper.findAll('button').map((b) => b.text())
+    expect(btnTexts).toContain('儲存變更')
+    expect(btnTexts).toContain('上架')
+    expect(btnTexts).not.toContain('儲存草稿')
+
+    // description 為空時按「儲存變更」會被擋
+    const saveBtn = wrapper.findAll('button').find((b) => b.text() === '儲存變更')
+    await saveBtn.trigger('click')
+    expect(wrapper.emitted('submit')).toBeFalsy()
+    expect(wrapper.text()).toContain('上架時活動介紹為必填')
+
+    await wrapper.find('#evDescription').setValue('補齊介紹後儲存')
+    await saveBtn.trigger('click')
+    const emitted = wrapper.emitted('submit')
+    expect(emitted).toBeTruthy()
+    expect(emitted[0][0].status).toBe('closed')
   })
 })

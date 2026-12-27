@@ -1,7 +1,7 @@
 import { DEMO_ACCOUNTS, MAX_TICKETS_PER_ORDER, ROLES } from '@/constants'
 import { USER_KEY } from './http'
 
-const MOCK_DB_KEY = 'carnivaltix_mock_db_v1'
+const MOCK_DB_KEY = 'carnivaltix_mock_db_v2'
 const DEFAULT_COVER_URL = '/images/hero-live-crowd.jpg'
 const ALLOWED_EVENT_STATUSES = new Set(['draft', 'published', 'closed'])
 
@@ -102,6 +102,29 @@ function createInitialDb() {
           },
         ],
       },
+      {
+        id: 'demo-winter-unplugged',
+        organizerId: 'u-org-1',
+        organizerName: '奇想音樂工作室',
+        title: '冬夜不插電暖身場（已結束示範）',
+        description: '冬季限定不插電演出。',
+        category: '音樂演出',
+        city: '台北',
+        venue: 'Legacy Taipei',
+        coverUrl: '/images/hero-live-crowd.jpg',
+        startAt: '2026-11-15T19:30:00+08:00',
+        endAt: '2026-11-15T21:30:00+08:00',
+        status: 'closed',
+        ticketTypes: [
+          {
+            id: 'tier-winter-1',
+            name: '一般票',
+            price: 600,
+            totalStock: 50,
+            remainingStock: 0,
+          },
+        ],
+      },
     ],
     orders: [],
     tickets: [
@@ -122,8 +145,8 @@ function createInitialDb() {
       {
         id: 'demo-t2',
         userId: 'u-member-1',
-        eventId: 'demo-island-monologue',
-        ticketTypeId: 'tier-dance-a',
+        eventId: 'demo-winter-unplugged',
+        ticketTypeId: 'tier-winter-1',
         ticketCode: 'CTIX-2026-PAST',
         status: 'unused',
         usedAt: null,
@@ -199,18 +222,19 @@ function strVal(v) {
 }
 
 function validateAndBuildEvent(candidate, targetStatus) {
-  if (!ALLOWED_EVENT_STATUSES.has(targetStatus) && targetStatus !== 'sold_out') {
+  if (!ALLOWED_EVENT_STATUSES.has(targetStatus)) {
     throw makeError(400, '不合法的活動狀態')
   }
 
+  const requireAll = targetStatus === 'published' || targetStatus === 'closed'
   const title = strVal(candidate.title)
   const description = strVal(candidate.description)
   const category = strVal(candidate.category)
   const city = strVal(candidate.city)
   const venue = strVal(candidate.venue)
   const coverUrlRaw = strVal(candidate.coverUrl)
-  const startAt = strVal(candidate.startAt)
-  const endAt = strVal(candidate.endAt)
+  const startAt = candidate.startAt === null ? null : strVal(candidate.startAt) || null
+  const endAt = candidate.endAt === null ? null : strVal(candidate.endAt) || null
 
   if (!title) throw makeError(400, '請填寫活動名稱')
   if (title.length > 120) throw makeError(400, '活動名稱不可超過 120 字')
@@ -234,7 +258,7 @@ function validateAndBuildEvent(candidate, targetStatus) {
     const tName = strVal(t.name)
     const price = Number(t.price)
     const totalStock = Number(t.totalStock)
-    if (targetStatus === 'published' && !tName) {
+    if (requireAll && !tName) {
       throw makeError(400, '票種名稱為必填')
     }
     if (tName.length > 80) throw makeError(400, '票種名稱不可超過 80 字')
@@ -246,16 +270,16 @@ function validateAndBuildEvent(candidate, targetStatus) {
     }
   }
 
-  if (targetStatus === 'published') {
-    if (!description) throw makeError(400, '上架時活動介紹為必填')
-    if (!category) throw makeError(400, '上架時活動類型為必填')
-    if (!city) throw makeError(400, '上架時城市為必填')
-    if (!venue) throw makeError(400, '上架時場地為必填')
-    if (!startAt) throw makeError(400, '上架時開始時間為必填')
-    if (!endAt) throw makeError(400, '上架時結束時間為必填')
-    if (tiers.length === 0) throw makeError(400, '上架時至少需要一個票種')
+  if (requireAll) {
+    if (!description) throw makeError(400, '活動介紹為必填')
+    if (!category) throw makeError(400, '活動類型為必填')
+    if (!city) throw makeError(400, '城市為必填')
+    if (!venue) throw makeError(400, '場地為必填')
+    if (!startAt) throw makeError(400, '開始時間為必填')
+    if (!endAt) throw makeError(400, '結束時間為必填')
+    if (tiers.length === 0) throw makeError(400, '至少需要一個票種')
     const sumStock = tiers.reduce((acc, t) => acc + Number(t.totalStock), 0)
-    if (sumStock < 1) throw makeError(400, '上架時總張數至少須為 1 張')
+    if (sumStock < 1) throw makeError(400, '總張數至少須為 1 張')
   }
 
   return {
@@ -398,10 +422,15 @@ export const mockApi = {
         break
       }
     }
-    if (!targetEvent || !targetTier || targetEvent.status !== 'published') {
+    if (
+      !targetEvent ||
+      !targetTier ||
+      targetEvent.status === 'draft' ||
+      targetEvent.status === 'closed'
+    ) {
       throw makeError(404, '票種不存在或活動已下架')
     }
-    if (targetTier.remainingStock < qty) {
+    if (targetEvent.status === 'sold_out' || targetTier.remainingStock < qty) {
       throw makeError(409, '票券剩餘庫存不足', 'OUT_OF_STOCK')
     }
 
@@ -592,11 +621,20 @@ export const mockApi = {
       })
     }
 
-    let nextStatus = payload.status !== undefined ? payload.status : ev.status
-    const nextRemaining = nextTiers.reduce((acc, t) => acc + Number(t.remainingStock || 0), 0)
-    if (ev.status === 'sold_out' && nextStatus !== 'closed' && nextRemaining > 0) {
-      nextStatus = 'published'
+    if (payload.status !== undefined && !ALLOWED_EVENT_STATUSES.has(payload.status)) {
+      throw makeError(400, '不合法的活動狀態')
     }
+    if (ev.status !== 'draft' && payload.status === 'draft') {
+      throw makeError(400, '已發布或下架的活動不能改回草稿')
+    }
+
+    const requestedStatus =
+      payload.status !== undefined
+        ? payload.status
+        : ev.status === 'sold_out'
+          ? 'published'
+          : ev.status
+    const nextRemaining = nextTiers.reduce((acc, t) => acc + Number(t.remainingStock || 0), 0)
 
     const candidate = {
       title: payload.title !== undefined ? payload.title : ev.title,
@@ -610,7 +648,10 @@ export const mockApi = {
       ticketTypes: nextTiers,
     }
 
-    const validated = validateAndBuildEvent(candidate, nextStatus)
+    const validated = validateAndBuildEvent(candidate, requestedStatus)
+    if (validated.status === 'published') {
+      validated.status = nextRemaining > 0 ? 'published' : 'sold_out'
+    }
     Object.assign(ev, validated)
     saveDb(db)
     return { data: decorateEvent(ev) }

@@ -40,6 +40,7 @@ const confirmCloseOpen = ref(false)
 const isPublishedEditing = computed(
   () => props.initialEvent?.status === 'published' || props.initialEvent?.status === 'sold_out',
 )
+const isClosedEditing = computed(() => props.initialEvent?.status === 'closed')
 
 watch(
   () => props.initialEvent,
@@ -99,7 +100,7 @@ function isNonNegInt(val) {
 function validate(targetStatus) {
   const errors = {}
   const tErrors = form.ticketTypes.map(() => ({}))
-  const requireAll = targetStatus === 'published'
+  const requireAll = targetStatus === 'published' || targetStatus === 'closed'
 
   const title = form.title.trim()
   const description = form.description.trim()
@@ -176,17 +177,17 @@ function handleSave(targetStatus) {
   if (props.submitting) return
   if (!validate(targetStatus)) return
 
-  const payload = {
-    title: form.title.trim(),
-    description: form.description.trim(),
-    category: form.category.trim(),
-    city: form.city.trim(),
-    venue: form.venue.trim(),
-    coverUrl: form.coverUrl.trim(),
-    startAt: fromTaipeiDateTimeLocal(form.startAt),
-    endAt: fromTaipeiDateTimeLocal(form.endAt),
-    status: targetStatus,
-    ticketTypes: form.ticketTypes.map((t) => {
+  const startIso = fromTaipeiDateTimeLocal(form.startAt)
+  const endIso = fromTaipeiDateTimeLocal(form.endAt)
+
+  const tiersToSubmit = form.ticketTypes
+    .filter((t) => {
+      if (targetStatus !== 'draft') return true
+      const isBlankNew =
+        !t.id && !String(t.name || '').trim() && Number(t.price) === 0 && Number(t.totalStock) === 0
+      return !isBlankNew
+    })
+    .map((t) => {
       const item = {
         name: String(t.name || '').trim(),
         price: Number(t.price),
@@ -194,7 +195,19 @@ function handleSave(targetStatus) {
       }
       if (t.id) item.id = t.id
       return item
-    }),
+    })
+
+  const payload = {
+    title: form.title.trim(),
+    description: form.description.trim(),
+    category: form.category.trim(),
+    city: form.city.trim(),
+    venue: form.venue.trim(),
+    coverUrl: form.coverUrl.trim(),
+    startAt: startIso || null,
+    endAt: endIso || null,
+    status: targetStatus,
+    ticketTypes: tiersToSubmit,
   }
 
   emit('submit', payload)
@@ -444,6 +457,25 @@ function handleSave(targetStatus) {
           @click="handleSave('published')"
         >
           {{ submitting ? '儲存中…' : '儲存變更' }}
+        </button>
+      </template>
+
+      <template v-else-if="isClosedEditing">
+        <button
+          type="button"
+          class="btn btn-outline-primary"
+          :disabled="submitting"
+          @click="handleSave('closed')"
+        >
+          {{ submitting ? '儲存中…' : '儲存變更' }}
+        </button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          :disabled="submitting"
+          @click="handleSave('published')"
+        >
+          {{ submitting ? '處理中…' : '上架' }}
         </button>
       </template>
 
