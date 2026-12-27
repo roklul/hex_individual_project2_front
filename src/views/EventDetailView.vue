@@ -32,21 +32,59 @@ const maxAllowedQty = computed(() => {
   return Math.max(0, Math.min(MAX_TICKETS_PER_ORDER, rem))
 })
 
+function formatDate(iso) {
+  if (!iso) return ''
+  return new Date(iso).toLocaleString('zh-TW', {
+    timeZone: 'Asia/Taipei',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function syncSelection(detail) {
+  const tiers = detail?.ticketTypes || []
+  const current = tiers.find(
+    (t) => t.id === selectedTicketTypeId.value && Number(t.remainingStock) > 0,
+  )
+  if (current) {
+    const cap = Math.max(1, Math.min(MAX_TICKETS_PER_ORDER, Number(current.remainingStock)))
+    if (quantity.value > cap) quantity.value = cap
+    return
+  }
+  const firstAvailable = tiers.find((t) => Number(t.remainingStock) > 0)
+  selectedTicketTypeId.value = firstAvailable?.id || ''
+  quantity.value = 1
+}
+
 async function loadEvent() {
   loading.value = true
   errorMessage.value = ''
   try {
     const res = await eventApi.detail(eventId.value)
     eventData.value = res?.data || res
-    const firstAvailable = eventData.value?.ticketTypes?.find((t) => Number(t.remainingStock) > 0)
-    selectedTicketTypeId.value = firstAvailable?.id || ''
-    quantity.value = 1
+    syncSelection(eventData.value)
     orderError.value = ''
   } catch (err) {
     eventData.value = null
     errorMessage.value = getErrorMessage(err, '無法載入活動詳情，請稍後再試')
   } finally {
     loading.value = false
+  }
+}
+
+async function refreshEventInBackground() {
+  try {
+    const res = await eventApi.detail(eventId.value)
+    const nextData = res?.data || res
+    if (nextData) {
+      eventData.value = nextData
+      syncSelection(nextData)
+    }
+  } catch {
+    // 背景更新失敗時保留原畫面、成功訂單資訊與既有錯誤訊息
   }
 }
 
@@ -62,6 +100,7 @@ async function handlePurchase() {
     await router.push({ name: 'login', query: { redirect: route.fullPath } })
     return
   }
+  if (auth.isOrganizer) return
   if (
     !selectedTicketTypeId.value ||
     !Number.isInteger(quantity.value) ||
@@ -81,9 +120,12 @@ async function handlePurchase() {
       paymentProvider: 'mock',
     })
     orderSuccess.value = res?.data || res
-    await loadEvent()
+    await refreshEventInBackground()
   } catch (err) {
     orderError.value = getErrorMessage(err, '搶票下單失敗')
+    if (err?.response?.status === 409) {
+      await refreshEventInBackground()
+    }
   } finally {
     ordering.value = false
   }
@@ -136,7 +178,7 @@ onMounted(loadEvent)
             </p>
             <p class="text-body-secondary mb-2">
               <i class="bi bi-calendar-event me-2"></i
-              >{{ new Date(eventData.startAt || eventData.start_at).toLocaleString('zh-TW') }}
+              >{{ formatDate(eventData.startAt || eventData.start_at) }}
             </p>
             <p class="text-body-secondary mb-4">
               <i class="bi bi-geo-alt me-2"></i>{{ eventData.venue }}
@@ -230,16 +272,18 @@ onMounted(loadEvent)
                 <button
                   type="button"
                   class="btn btn-primary btn-lg"
-                  :disabled="!selectedTier || ordering"
+                  :disabled="auth.isOrganizer || !selectedTier || ordering"
                   @click="handlePurchase"
                 >
                   <span v-if="ordering" class="spinner-border spinner-border-sm me-2"></span>
                   {{
-                    !auth.isLoggedIn
-                      ? '登入後立即搶票'
-                      : ordering
-                        ? '交易鎖定處理中…'
-                        : '確認搶票付款'
+                    auth.isOrganizer
+                      ? '主辦方帳號不能購票'
+                      : !auth.isLoggedIn
+                        ? '登入後立即搶票'
+                        : ordering
+                          ? '交易鎖定處理中…'
+                          : '確認搶票付款'
                   }}
                 </button>
               </div>

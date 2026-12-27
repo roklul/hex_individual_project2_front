@@ -25,6 +25,7 @@ async function fetchEvents() {
 function formatDate(iso) {
   if (!iso) return ''
   return new Date(iso).toLocaleString('zh-TW', {
+    timeZone: 'Asia/Taipei',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -34,7 +35,15 @@ function formatDate(iso) {
 }
 
 function isSoldOut(ev) {
-  return ev.status === 'sold_out' || Number(ev.remainingTotal ?? 0) <= 0
+  if (ev.status === 'sold_out') return true
+  if (ev.remainingTotal === undefined || ev.remainingTotal === null) return false
+  return Number(ev.remainingTotal) <= 0
+}
+
+function formatMinPrice(ev) {
+  const raw = ev.minPrice ?? ev.price
+  if (raw === undefined || raw === null || Number.isNaN(Number(raw))) return null
+  return Number(raw).toLocaleString()
 }
 
 onMounted(fetchEvents)
@@ -84,6 +93,7 @@ onMounted(fetchEvents)
             <AdmitTicketCard
               class="w-100"
               :faded="isSoldOut(ev)"
+              stamp-position="top-right"
               :stamp-type="isSoldOut(ev) ? 'expired' : ''"
               :stamp-text="isSoldOut(ev) ? '已售罄' : ''"
               stamp-icon="bi-slash-circle"
@@ -122,10 +132,13 @@ onMounted(fetchEvents)
 
                 <div class="mt-auto pt-2 d-flex justify-content-between align-items-center">
                   <div>
-                    <span class="small text-body-secondary d-block">票價起</span>
-                    <strong class="price fs-5 text-primary">
-                      NT$ {{ Number(ev.minPrice ?? ev.price ?? 0).toLocaleString() }}
-                    </strong>
+                    <template v-if="formatMinPrice(ev) !== null">
+                      <span class="small text-body-secondary d-block">票價起</span>
+                      <strong class="price fs-5 text-primary">
+                        NT$ {{ formatMinPrice(ev) }}
+                      </strong>
+                    </template>
+                    <span v-else class="small text-body-secondary">依票種定價</span>
                   </div>
                   <RouterLink
                     class="btn btn-sm"

@@ -10,6 +10,10 @@ defineProps({
   },
   stampText: { type: String, default: '' },
   stampIcon: { type: String, default: 'bi-check-lg' },
+  stampPosition: {
+    type: String,
+    default: 'bottom-right', // 'bottom-right' | 'top-right'
+  },
 })
 </script>
 
@@ -30,7 +34,11 @@ defineProps({
       class="stamp"
       :class="`is-${stampType}`"
       aria-hidden="true"
-      style="right: 1rem; bottom: 4rem; pointer-events: none"
+      :style="
+        stampPosition === 'top-right'
+          ? 'right: 1rem; top: 1rem; pointer-events: none'
+          : 'right: 1rem; bottom: 1rem; pointer-events: none'
+      "
     >
       <i class="bi" :class="stampIcon"></i>
       <span class="stamp-text">{{ stampText }}</span>
