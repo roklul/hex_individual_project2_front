@@ -36,8 +36,18 @@ defineProps({
       aria-hidden="true"
       :style="
         stampPosition === 'top-right'
-          ? 'right: 1rem; top: 1rem; pointer-events: none'
-          : 'right: 1rem; bottom: 1rem; pointer-events: none'
+          ? {
+              right: '1rem',
+              top: '1rem',
+              pointerEvents: 'none',
+              backgroundColor: 'rgba(255, 255, 255, 0.94)',
+              boxShadow: '0 2px 10px rgba(0, 0, 0, 0.18)',
+            }
+          : {
+              right: '1rem',
+              bottom: '1rem',
+              pointerEvents: 'none',
+            }
       "
     >
       <i class="bi" :class="stampIcon"></i>
