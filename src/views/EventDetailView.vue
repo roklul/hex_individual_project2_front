@@ -257,7 +257,7 @@ onMounted(loadEvent)
                   <option v-for="n in maxAllowedQty" :key="n" :value="n">{{ n }} 張</option>
                 </select>
                 <div class="d-flex justify-content-between align-items-center mt-3">
-                  <span class="text-body-secondary">應付總額（MVP 模擬結帳）</span>
+                  <span class="text-body-secondary">總金額（MVP 模擬結帳）</span>
                   <strong class="price fs-4 text-primary">
                     NT$ {{ (Number(selectedTier.price) * quantity).toLocaleString() }}
                   </strong>
