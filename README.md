@@ -57,6 +57,14 @@ src/
 - 新頁面樣式放 `assets/styles/pages/_xxx.scss`，class 加頁面前綴，並在 `main.scss` 底部 `@import`。
 - Bootstrap 5.3 仍用 Sass `@import`，`vite.config.js` 已關閉相關棄用警告。
 
+## 部署到 Vercel
+
+Vercel 會自動辨識 Vite（打包指令 `npm run build`、輸出 `dist`），`vercel.json` 讓 `/events/:id`、`/organizer/scan` 這類網址直接開啟或重新整理時不會 404。
+
+後端上線前先用模擬資料，在 Vercel 專案的環境變數設定 `VITE_USE_MOCK=true`。這個值在打包時寫入，修改後要重新部署才會生效。模擬資料存在各自瀏覽器的 localStorage，不同裝置之間不會同步。
+
+接上後端時改成 `VITE_USE_MOCK=false`，並設定 `VITE_API_BASE_URL`。
+
 ## 掃碼驗票
 
 手機後鏡頭需要 HTTPS（`localhost` 例外），實機測試請用 Cloudflare Pages／Vercel 的 HTTPS Preview。
