@@ -1,33 +1,54 @@
 import http from './http'
 
-// 對應 Notion「技術架構 > API 規格」，實作後端時再補齊
+const useMock = () => import.meta.env.VITE_USE_MOCK === 'true'
+const getMock = () => import('./mockServer').then((m) => m.mockApi)
+
+// 對應 Notion「技術架構 > API 規格」
 export const authApi = {
-  register: (data) => http.post('/auth/register', data),
-  login: (data) => http.post('/auth/login', data),
+  register: async (data) =>
+    useMock() ? (await getMock()).register(data) : http.post('/auth/register', data),
+  login: async (data) =>
+    useMock() ? (await getMock()).login(data) : http.post('/auth/login', data),
 }
 
 export const eventApi = {
-  list: (params) => http.get('/events', { params }),
-  detail: (id) => http.get(`/events/${id}`),
-  comments: (id) => http.get(`/events/${id}/comments`),
-  addComment: (id, data) => http.post(`/events/${id}/comments`, data),
+  list: async (params) =>
+    useMock() ? (await getMock()).listEvents(params) : http.get('/events', { params }),
+  detail: async (id) => (useMock() ? (await getMock()).eventDetail(id) : http.get(`/events/${id}`)),
+  comments: async (id) =>
+    useMock() ? (await getMock()).comments(id) : http.get(`/events/${id}/comments`),
+  addComment: async (id, data) =>
+    useMock() ? (await getMock()).addComment(id, data) : http.post(`/events/${id}/comments`, data),
 }
 
 export const orderApi = {
-  // 送出前由呼叫端產生 crypto.randomUUID() 作為 Idempotency-Key，重試時沿用同一個 Key
-  create: (data, idempotencyKey) =>
-    http.post('/orders', data, { headers: { 'Idempotency-Key': idempotencyKey } }),
+  // P0 階段 Idempotency-Key 為選填；有傳入時才帶入標頭
+  create: async (data, idempotencyKey) => {
+    if (useMock()) return (await getMock()).createOrder(data, idempotencyKey)
+    const config = idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined
+    return http.post('/orders', data, config)
+  },
 }
 
 export const ticketApi = {
-  mine: () => http.get('/tickets/me'),
-  verify: (code) => http.post(`/tickets/${encodeURIComponent(code)}/verify`),
+  mine: async () => (useMock() ? (await getMock()).mineTickets() : http.get('/tickets/me')),
+  verify: async (code) =>
+    useMock()
+      ? (await getMock()).verifyTicket(code)
+      : http.post(`/tickets/${encodeURIComponent(code)}/verify`),
 }
 
 export const organizerApi = {
-  events: () => http.get('/organizer/events'),
-  createEvent: (data) => http.post('/organizer/events', data),
-  updateEvent: (id, data) => http.patch(`/organizer/events/${id}`, data),
+  events: async () =>
+    useMock() ? (await getMock()).organizerEvents() : http.get('/organizer/events'),
+  eventDetail: async (id) =>
+    useMock() ? (await getMock()).organizerEventDetail(id) : http.get(`/organizer/events/${id}`),
+  createEvent: async (data) =>
+    useMock() ? (await getMock()).createOrganizerEvent(data) : http.post('/organizer/events', data),
+  updateEvent: async (id, data) =>
+    useMock()
+      ? (await getMock()).updateOrganizerEvent(id, data)
+      : http.patch(`/organizer/events/${id}`, data),
   sales: (id) => http.get(`/organizer/events/${id}/sales`),
   comments: (params) => http.get('/organizer/comments', { params }),
   reply: (id, reply) => http.patch(`/organizer/comments/${id}/reply`, { reply }),
