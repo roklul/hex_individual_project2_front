@@ -136,7 +136,7 @@ onMounted(loadEvents)
     <div class="container">
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
-          <h1 class="mb-1"><span class="sticker">主辦方活動管理</span></h1>
+          <h1 class="mb-1"><span class="sticker">主辦方後台</span></h1>
           <p class="text-body-secondary mb-0">建立活動、調整票種庫存與控制上架狀態</p>
         </div>
         <div class="d-flex gap-2">

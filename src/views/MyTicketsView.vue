@@ -73,7 +73,7 @@ onMounted(loadTickets)
   <section class="section-tight">
     <div class="container">
       <div class="text-center mb-4">
-        <h1 class="mb-2"><span class="sticker">我的電子票夾</span></h1>
+        <h1 class="mb-2"><span class="sticker">我的票夾</span></h1>
         <p class="text-body-secondary mb-0">入場時請向主辦方出示票面 QR Code 進行掃碼核銷蓋章</p>
       </div>
 
