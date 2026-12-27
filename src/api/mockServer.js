@@ -2,6 +2,8 @@ import { DEMO_ACCOUNTS, MAX_TICKETS_PER_ORDER, ROLES } from '@/constants'
 import { USER_KEY } from './http'
 
 const MOCK_DB_KEY = 'carnivaltix_mock_db_v1'
+const DEFAULT_COVER_URL = '/images/hero-live-crowd.jpg'
+const ALLOWED_EVENT_STATUSES = new Set(['draft', 'published', 'closed'])
 
 function makeError(status, message, code) {
   const err = new Error(message)
@@ -107,6 +109,7 @@ function createInitialDb() {
         id: 'demo-t1',
         userId: 'u-member-1',
         eventId: 'demo-midnight-noise',
+        ticketTypeId: 'tier-early',
         ticketCode: 'CTIX-2027-A8F1',
         status: 'unused',
         usedAt: null,
@@ -120,6 +123,7 @@ function createInitialDb() {
         id: 'demo-t2',
         userId: 'u-member-1',
         eventId: 'demo-island-monologue',
+        ticketTypeId: 'tier-dance-a',
         ticketCode: 'CTIX-2026-PAST',
         status: 'unused',
         usedAt: null,
@@ -173,15 +177,98 @@ function getCurrentUser(db) {
 }
 
 function decorateEvent(ev) {
-  const prices = (ev.ticketTypes || []).map((t) => Number(t.price))
-  const remainingTotal = (ev.ticketTypes || []).reduce(
-    (sum, t) => sum + Number(t.remainingStock || 0),
-    0,
-  )
+  const tiers = ev.ticketTypes || []
+  const prices = tiers.map((t) => Number(t.price))
+  const remainingTotal = tiers.reduce((sum, t) => sum + Number(t.remainingStock || 0), 0)
   return {
     ...ev,
-    minPrice: prices.length ? Math.min(...prices) : 0,
+    minPrice: prices.length ? Math.min(...prices) : null,
     remainingTotal,
+  }
+}
+
+function requireOrganizer(db) {
+  const user = getCurrentUser(db)
+  if (!user) throw makeError(401, '請先登入')
+  if (user.role !== ROLES.ORGANIZER) throw makeError(403, '無主辦方權限')
+  return user
+}
+
+function strVal(v) {
+  return typeof v === 'string' ? v.trim() : ''
+}
+
+function validateAndBuildEvent(candidate, targetStatus) {
+  if (!ALLOWED_EVENT_STATUSES.has(targetStatus) && targetStatus !== 'sold_out') {
+    throw makeError(400, '不合法的活動狀態')
+  }
+
+  const title = strVal(candidate.title)
+  const description = strVal(candidate.description)
+  const category = strVal(candidate.category)
+  const city = strVal(candidate.city)
+  const venue = strVal(candidate.venue)
+  const coverUrlRaw = strVal(candidate.coverUrl)
+  const startAt = strVal(candidate.startAt)
+  const endAt = strVal(candidate.endAt)
+
+  if (!title) throw makeError(400, '請填寫活動名稱')
+  if (title.length > 120) throw makeError(400, '活動名稱不可超過 120 字')
+  if (category.length > 40) throw makeError(400, '活動類型不可超過 40 字')
+  if (city.length > 20) throw makeError(400, '城市不可超過 20 字')
+  if (venue.length > 200) throw makeError(400, '場地不可超過 200 字')
+  if (coverUrlRaw.length > 500) throw makeError(400, '封面圖片網址不可超過 500 字')
+
+  if (startAt && Number.isNaN(new Date(startAt).getTime())) {
+    throw makeError(400, '開始時間格式不正確')
+  }
+  if (endAt && Number.isNaN(new Date(endAt).getTime())) {
+    throw makeError(400, '結束時間格式不正確')
+  }
+  if (startAt && endAt && new Date(endAt).getTime() <= new Date(startAt).getTime()) {
+    throw makeError(400, '結束時間必須晚於開始時間')
+  }
+
+  const tiers = candidate.ticketTypes || []
+  for (const t of tiers) {
+    const tName = strVal(t.name)
+    const price = Number(t.price)
+    const totalStock = Number(t.totalStock)
+    if (targetStatus === 'published' && !tName) {
+      throw makeError(400, '票種名稱為必填')
+    }
+    if (tName.length > 80) throw makeError(400, '票種名稱不可超過 80 字')
+    if (!Number.isInteger(price) || price < 0) {
+      throw makeError(400, '票價須為 0 以上整數')
+    }
+    if (!Number.isInteger(totalStock) || totalStock < 0) {
+      throw makeError(400, '總張數須為 0 以上整數')
+    }
+  }
+
+  if (targetStatus === 'published') {
+    if (!description) throw makeError(400, '上架時活動介紹為必填')
+    if (!category) throw makeError(400, '上架時活動類型為必填')
+    if (!city) throw makeError(400, '上架時城市為必填')
+    if (!venue) throw makeError(400, '上架時場地為必填')
+    if (!startAt) throw makeError(400, '上架時開始時間為必填')
+    if (!endAt) throw makeError(400, '上架時結束時間為必填')
+    if (tiers.length === 0) throw makeError(400, '上架時至少需要一個票種')
+    const sumStock = tiers.reduce((acc, t) => acc + Number(t.totalStock), 0)
+    if (sumStock < 1) throw makeError(400, '上架時總張數至少須為 1 張')
+  }
+
+  return {
+    title,
+    description,
+    category,
+    city,
+    venue,
+    coverUrl: coverUrlRaw || DEFAULT_COVER_URL,
+    startAt,
+    endAt,
+    status: targetStatus,
+    ticketTypes: tiers,
   }
 }
 
@@ -319,12 +406,17 @@ export const mockApi = {
     }
 
     targetTier.remainingStock -= qty
+    if (targetEvent.ticketTypes.every((t) => Number(t.remainingStock) <= 0)) {
+      targetEvent.status = 'sold_out'
+    }
+
     const orderNumber = `ORD-${Date.now().toString().slice(-6)}`
     const totalAmount = targetTier.price * qty
     const createdTickets = Array.from({ length: qty }, (_, idx) => ({
       id: `t-${Date.now()}-${idx}`,
       userId: user.id,
       eventId: targetEvent.id,
+      ticketTypeId: targetTier.id,
       ticketCode: `CTIX-2027-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
       status: 'unused',
       usedAt: null,
@@ -356,15 +448,26 @@ export const mockApi = {
     const db = loadDb()
     const user = getCurrentUser(db)
     if (!user) throw makeError(401, '請先登入')
-    return { data: db.tickets.filter((t) => t.userId === user.id) }
+    const list = db.tickets
+      .filter((t) => t.userId === user.id)
+      .map((t) => {
+        const ev = db.events.find((e) => e.id === t.eventId)
+        const tier = ev?.ticketTypes?.find((tt) => tt.id === t.ticketTypeId)
+        return {
+          ...t,
+          eventTitle: ev?.title ?? t.eventTitle,
+          ticketTypeName: tier?.name ?? t.ticketTypeName,
+          venue: ev?.venue ?? t.venue,
+          startAt: ev?.startAt ?? t.startAt,
+          endAt: ev?.endAt ?? t.endAt,
+        }
+      })
+    return { data: list }
   },
 
   async verifyTicket(code) {
     const db = loadDb()
-    const user = getCurrentUser(db)
-    if (!user || user.role !== ROLES.ORGANIZER) {
-      throw makeError(403, '僅限活動主辦方執行核銷')
-    }
+    const user = requireOrganizer(db)
     const ticket = db.tickets.find((t) => t.ticketCode === code)
     if (!ticket) throw makeError(404, '查無此票號')
     const ev = db.events.find((e) => e.id === ticket.eventId)
@@ -382,52 +485,133 @@ export const mockApi = {
 
   async organizerEvents() {
     const db = loadDb()
-    const user = getCurrentUser(db)
-    if (!user || user.role !== ROLES.ORGANIZER) throw makeError(403, '無主辦方權限')
+    const user = requireOrganizer(db)
     return { data: db.events.filter((e) => e.organizerId === user.id).map(decorateEvent) }
   },
 
   async organizerEventDetail(id) {
     const db = loadDb()
-    const user = getCurrentUser(db)
-    if (!user || user.role !== ROLES.ORGANIZER) throw makeError(403, '無主辦方權限')
+    const user = requireOrganizer(db)
     const ev = db.events.find((e) => e.id === id)
     if (!ev) throw makeError(404, '找不到活動')
     if (ev.organizerId !== user.id) throw makeError(403, '無權限檢視此活動')
     return { data: decorateEvent(ev) }
   },
 
-  async createOrganizerEvent(payload) {
+  async createOrganizerEvent(payload = {}) {
     const db = loadDb()
-    const user = getCurrentUser(db)
-    if (!user || user.role !== ROLES.ORGANIZER) throw makeError(403, '無主辦方權限')
+    const user = requireOrganizer(db)
+    const targetStatus = payload.status || 'draft'
+    const rawTiers = Array.isArray(payload.ticketTypes) ? payload.ticketTypes : []
+    const builtTiers = rawTiers.map((t, i) => ({
+      id: `tier-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 5)}`,
+      name: strVal(t.name),
+      price: Number(t.price),
+      totalStock: Number(t.totalStock),
+      remainingStock: Number(t.totalStock),
+    }))
+
+    const validated = validateAndBuildEvent(
+      {
+        title: payload.title,
+        description: payload.description,
+        category: payload.category,
+        city: payload.city,
+        venue: payload.venue,
+        coverUrl: payload.coverUrl,
+        startAt: payload.startAt,
+        endAt: payload.endAt,
+        ticketTypes: builtTiers,
+      },
+      targetStatus,
+    )
+
     const newEv = {
       id: `ev-${Date.now()}`,
       organizerId: user.id,
       organizerName: user.name,
-      coverUrl: '/images/hero-live-crowd.jpg',
-      status: payload.status || 'draft',
-      ...payload,
-      ticketTypes: (payload.ticketTypes || []).map((t, i) => ({
-        id: `tier-${Date.now()}-${i}`,
-        name: t.name,
-        price: Number(t.price),
-        totalStock: Number(t.totalStock),
-        remainingStock: Number(t.totalStock),
-      })),
+      ...validated,
     }
     db.events.unshift(newEv)
     saveDb(db)
     return { data: decorateEvent(newEv) }
   },
 
-  async updateOrganizerEvent(id, payload) {
+  async updateOrganizerEvent(id, payload = {}) {
     const db = loadDb()
-    const user = getCurrentUser(db)
+    const user = requireOrganizer(db)
     const ev = db.events.find((e) => e.id === id)
     if (!ev) throw makeError(404, '找不到活動')
-    if (!user || ev.organizerId !== user.id) throw makeError(403, '無權限編輯此活動')
-    Object.assign(ev, payload)
+    if (ev.organizerId !== user.id) throw makeError(403, '無權限編輯此活動')
+
+    let nextTiers = ev.ticketTypes.map((t) => ({ ...t }))
+    if (payload.ticketTypes !== undefined) {
+      if (!Array.isArray(payload.ticketTypes)) {
+        throw makeError(400, '票種格式不正確')
+      }
+      const oldById = new Map(ev.ticketTypes.map((t) => [t.id, t]))
+      const incomingIds = new Set(payload.ticketTypes.filter((t) => t.id).map((t) => t.id))
+
+      for (const oldTier of ev.ticketTypes) {
+        const sold = Number(oldTier.totalStock) - Number(oldTier.remainingStock)
+        if (sold > 0 && !incomingIds.has(oldTier.id)) {
+          throw makeError(400, '已售出的票種不能刪除')
+        }
+      }
+
+      nextTiers = payload.ticketTypes.map((t, i) => {
+        if (t.id) {
+          const oldTier = oldById.get(t.id)
+          if (!oldTier) {
+            throw makeError(400, '票種不屬於此活動')
+          }
+          const sold = Number(oldTier.totalStock) - Number(oldTier.remainingStock)
+          const newTotal = Number(t.totalStock)
+          if (!Number.isInteger(newTotal) || newTotal < 0) {
+            throw makeError(400, '總張數須為 0 以上整數')
+          }
+          if (newTotal < sold) {
+            throw makeError(400, '總張數不得低於已售張數')
+          }
+          return {
+            id: oldTier.id,
+            name: strVal(t.name),
+            price: Number(t.price),
+            totalStock: newTotal,
+            remainingStock: newTotal - sold,
+          }
+        }
+        const newTotal = Number(t.totalStock)
+        return {
+          id: `tier-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 5)}`,
+          name: strVal(t.name),
+          price: Number(t.price),
+          totalStock: newTotal,
+          remainingStock: newTotal,
+        }
+      })
+    }
+
+    let nextStatus = payload.status !== undefined ? payload.status : ev.status
+    const nextRemaining = nextTiers.reduce((acc, t) => acc + Number(t.remainingStock || 0), 0)
+    if (ev.status === 'sold_out' && nextStatus !== 'closed' && nextRemaining > 0) {
+      nextStatus = 'published'
+    }
+
+    const candidate = {
+      title: payload.title !== undefined ? payload.title : ev.title,
+      description: payload.description !== undefined ? payload.description : ev.description,
+      category: payload.category !== undefined ? payload.category : ev.category,
+      city: payload.city !== undefined ? payload.city : ev.city,
+      venue: payload.venue !== undefined ? payload.venue : ev.venue,
+      coverUrl: payload.coverUrl !== undefined ? payload.coverUrl : ev.coverUrl,
+      startAt: payload.startAt !== undefined ? payload.startAt : ev.startAt,
+      endAt: payload.endAt !== undefined ? payload.endAt : ev.endAt,
+      ticketTypes: nextTiers,
+    }
+
+    const validated = validateAndBuildEvent(candidate, nextStatus)
+    Object.assign(ev, validated)
     saveDb(db)
     return { data: decorateEvent(ev) }
   },
