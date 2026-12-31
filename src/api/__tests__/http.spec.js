@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { getErrorMessage } from '@/api/http'
 
 describe('getErrorMessage', () => {
-  it('逾時錯誤回傳喚醒超時訊息', () => {
+  it('逾時錯誤回傳連線逾時訊息', () => {
     expect(getErrorMessage({ code: 'ECONNABORTED', message: 'timeout of 25000ms exceeded' })).toBe(
-      '雲端服務與資料庫喚醒超時，請再試一次',
+      '連線逾時，請再試一次',
     )
   })
 

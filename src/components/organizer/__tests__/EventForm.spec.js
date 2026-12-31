@@ -17,6 +17,7 @@ describe('EventForm & taipeiTime', () => {
     expect(emitted[0][0].status).toBe('draft')
     expect(emitted[0][0].startAt).toBeNull()
     expect(emitted[0][0].endAt).toBeNull()
+    expect(emitted[0][0].saleEndAt).toBeNull()
     expect(emitted[0][0].ticketTypes).toEqual([])
   })
 
@@ -43,6 +44,23 @@ describe('EventForm & taipeiTime', () => {
 
     expect(wrapper.emitted('submit')).toBeFalsy()
     expect(wrapper.text()).toContain('結束時間必須晚於開始時間')
+  })
+
+  it('停售時間晚於結束時間會阻擋送出，改正後送出台北時間', async () => {
+    const wrapper = mount(EventForm)
+    await wrapper.find('#evTitle').setValue('停售時間活動')
+    await wrapper.find('#evStartAt').setValue('2027-03-20T18:00')
+    await wrapper.find('#evEndAt').setValue('2027-03-20T20:00')
+    await wrapper.find('#evSaleEndAt').setValue('2027-03-20T20:01')
+
+    const draftBtn = wrapper.findAll('button').find((b) => b.text().includes('儲存草稿'))
+    await draftBtn.trigger('click')
+    expect(wrapper.emitted('submit')).toBeFalsy()
+    expect(wrapper.text()).toContain('停售時間不可晚於結束時間')
+
+    await wrapper.find('#evSaleEndAt').setValue('2027-03-19T23:59')
+    await draftBtn.trigger('click')
+    expect(wrapper.emitted('submit')[0][0].saleEndAt).toBe('2027-03-19T23:59:00+08:00')
   })
 
   it('台北時間 datetime-local 來回換算後不變', () => {

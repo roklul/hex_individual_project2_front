@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { eventApi } from '@/api'
 import { getErrorMessage } from '@/api/http'
+import { isSaleEnded } from '@/utils/eventStatus'
 import AdmitTicketCard from '@/components/common/AdmitTicketCard.vue'
 
 const events = ref([])
@@ -40,6 +41,13 @@ function isSoldOut(ev) {
   return Number(ev.remainingTotal) <= 0
 }
 
+// 不能購買時的標示；空字串代表還能買
+function unavailableLabel(ev) {
+  if (isSoldOut(ev)) return '已售罄'
+  if (isSaleEnded(ev)) return '已停售'
+  return ''
+}
+
 function formatMinPrice(ev) {
   const raw = ev.minPrice ?? ev.price
   if (raw === undefined || raw === null || Number.isNaN(Number(raw))) return null
@@ -57,7 +65,7 @@ onMounted(fetchEvents)
         <p class="small fw-bold text-uppercase mb-2">CarnivalTix · 奇想售票平台</p>
         <h1 class="mb-3"><span class="sticker">好的現場，不應該錯過</span></h1>
         <p class="page-lead mx-auto mb-0" style="max-width: 640px">
-          免預先登入即可查看場次與即時餘票，原子鎖防超賣，下單即領立體電子票券入場！
+          不用登入就能查看場次與剩餘票數，購票後電子票券立即放進票夾！
         </p>
       </div>
     </section>
@@ -74,7 +82,7 @@ onMounted(fetchEvents)
 
         <div v-if="loading" class="text-center py-5">
           <div class="spinner-border text-primary" role="status"></div>
-          <p class="mt-2 text-body-secondary">正在載入活動列表（若雲端冷啟動請稍候）…</p>
+          <p class="mt-2 text-body-secondary">正在載入活動列表…</p>
         </div>
 
         <div v-else-if="errorMessage" class="card-soft p-5 text-center" role="alert">
@@ -92,10 +100,10 @@ onMounted(fetchEvents)
           <div v-for="ev in events" :key="ev.id" class="col-12 col-md-6 col-xl-4 d-flex">
             <AdmitTicketCard
               class="w-100"
-              :faded="isSoldOut(ev)"
+              :faded="!!unavailableLabel(ev)"
               stamp-position="top-right"
-              :stamp-type="isSoldOut(ev) ? 'expired' : ''"
-              :stamp-text="isSoldOut(ev) ? '已售罄' : ''"
+              :stamp-type="unavailableLabel(ev) ? 'expired' : ''"
+              :stamp-text="unavailableLabel(ev)"
               stamp-icon="bi-slash-circle"
             >
               <div class="p-3 d-flex flex-column h-100">
@@ -114,7 +122,9 @@ onMounted(fetchEvents)
                   <span class="badge rounded-pill text-bg-light border">
                     {{ ev.city || '台灣' }}
                   </span>
-                  <span v-if="isSoldOut(ev)" class="badge rounded-pill text-bg-danger">已售罄</span>
+                  <span v-if="unavailableLabel(ev)" class="badge rounded-pill text-bg-danger">
+                    {{ unavailableLabel(ev) }}
+                  </span>
                   <span v-else class="badge rounded-pill text-bg-success">熱賣中</span>
                 </div>
 
@@ -142,10 +152,10 @@ onMounted(fetchEvents)
                   </div>
                   <RouterLink
                     class="btn btn-sm"
-                    :class="isSoldOut(ev) ? 'btn-outline-secondary' : 'btn-primary'"
+                    :class="unavailableLabel(ev) ? 'btn-outline-secondary' : 'btn-primary'"
                     :to="{ name: 'event-detail', params: { id: ev.id } }"
                   >
-                    {{ isSoldOut(ev) ? '查看詳情' : '立即選票' }}
+                    {{ unavailableLabel(ev) ? '查看詳情' : '立即選票' }}
                   </RouterLink>
                 </div>
               </div>

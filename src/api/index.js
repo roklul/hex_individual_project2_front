@@ -32,10 +32,11 @@ export const orderApi = {
 
 export const ticketApi = {
   mine: async () => (useMock() ? (await getMock()).mineTickets() : http.get('/tickets/me')),
-  verify: async (code) =>
+  // eventId 是驗票人員在掃碼頁選的活動
+  verify: async (code, eventId) =>
     useMock()
-      ? (await getMock()).verifyTicket(code)
-      : http.post(`/tickets/${encodeURIComponent(code)}/verify`),
+      ? (await getMock()).verifyTicket(code, eventId)
+      : http.post(`/tickets/${encodeURIComponent(code)}/verify`, { eventId }),
 }
 
 export const organizerApi = {

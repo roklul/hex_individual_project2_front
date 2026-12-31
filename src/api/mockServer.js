@@ -1,7 +1,11 @@
 import { DEMO_ACCOUNTS, MAX_TICKETS_PER_ORDER, ROLES } from '@/constants'
+import { isEventEnded, isSaleEnded } from '@/utils/eventStatus'
+import { toTaipeiDateTimeLocal } from '@/utils/taipeiTime'
 import { USER_KEY } from './http'
 
-const MOCK_DB_KEY = 'carnivaltix_mock_db_v2'
+// 示範資料或結構有變動時要升版，已開過網站的瀏覽器才會拿到新資料
+const MOCK_DB_KEY = 'carnivaltix_mock_db_v3'
+const OLD_MOCK_DB_KEYS = ['carnivaltix_mock_db_v2']
 const DEFAULT_COVER_URL = '/images/hero-live-crowd.jpg'
 const ALLOWED_EVENT_STATUSES = new Set(['draft', 'published', 'closed'])
 
@@ -9,6 +13,15 @@ function makeError(status, message, code) {
   const err = new Error(message)
   err.response = { status, data: { message, code } }
   return err
+}
+
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+function randomCode(length) {
+  return Array.from(
+    { length },
+    () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)],
+  ).join('')
 }
 
 function createInitialDb() {
@@ -38,11 +51,12 @@ function createInitialDb() {
         description:
           '集結六組獨立樂團雙舞台接力演出，現場出示手機電子票券 QR Code 即可快速蓋章入場。',
         category: '音樂演出',
-        city: '台北',
+        city: '新北',
         venue: 'Zepp New Taipei（新北市新莊區新北大道四段 3 號 8 樓）',
         coverUrl: '/images/event-midnight-noise-stage.jpg',
-        startAt: '2027-01-18T19:30:00+08:00',
-        endAt: '2027-01-18T22:30:00+08:00',
+        startAt: '2027-03-20T19:30:00+08:00',
+        endAt: '2027-03-20T22:30:00+08:00',
+        saleEndAt: '2027-03-19T23:59:00+08:00',
         status: 'published',
         ticketTypes: [
           { id: 'tier-early', name: '早鳥搖滾票', price: 1200, totalStock: 50, remainingStock: 6 },
@@ -66,8 +80,9 @@ function createInitialDb() {
         city: '台中',
         venue: '臺中國家歌劇院小劇場',
         coverUrl: '/images/event-island-monologue.jpg',
-        startAt: '2027-01-25T14:30:00+08:00',
-        endAt: '2027-01-25T16:30:00+08:00',
+        startAt: '2027-03-27T14:30:00+08:00',
+        endAt: '2027-03-27T16:30:00+08:00',
+        saleEndAt: null,
         status: 'published',
         ticketTypes: [
           {
@@ -89,9 +104,10 @@ function createInitialDb() {
         city: '高雄',
         venue: '駁二藝術特區蓬萊倉庫',
         coverUrl: '/images/event-riverside-market.jpg',
-        startAt: '2027-02-02T11:00:00+08:00',
-        endAt: '2027-02-02T19:00:00+08:00',
-        status: 'sold_out',
+        startAt: '2027-04-10T11:00:00+08:00',
+        endAt: '2027-04-10T19:00:00+08:00',
+        saleEndAt: null,
+        status: 'published',
         ticketTypes: [
           {
             id: 'tier-market-1',
@@ -114,6 +130,7 @@ function createInitialDb() {
         coverUrl: '/images/hero-live-crowd.jpg',
         startAt: '2026-11-15T19:30:00+08:00',
         endAt: '2026-11-15T21:30:00+08:00',
+        saleEndAt: null,
         status: 'closed',
         ticketTypes: [
           {
@@ -139,8 +156,8 @@ function createInitialDb() {
         eventTitle: '午夜噪音祭 Vol.7｜獨立樂團雙舞台夜',
         ticketTypeName: '早鳥搖滾票',
         venue: 'Zepp New Taipei',
-        startAt: '2027-01-18T19:30:00+08:00',
-        endAt: '2027-01-18T22:30:00+08:00',
+        startAt: '2027-03-20T19:30:00+08:00',
+        endAt: '2027-03-20T22:30:00+08:00',
       },
       {
         id: 'demo-t2',
@@ -179,6 +196,7 @@ function loadDb() {
   } catch {
     // ignore corrupted local storage
   }
+  OLD_MOCK_DB_KEYS.forEach((key) => localStorage.removeItem(key))
   const init = createInitialDb()
   localStorage.setItem(MOCK_DB_KEY, JSON.stringify(init))
   return init
@@ -205,6 +223,8 @@ function decorateEvent(ev) {
   const remainingTotal = tiers.reduce((sum, t) => sum + Number(t.remainingStock || 0), 0)
   return {
     ...ev,
+    // 已售罄由剩餘張數算出，不存進資料
+    status: ev.status === 'published' && remainingTotal <= 0 ? 'sold_out' : ev.status,
     minPrice: prices.length ? Math.min(...prices) : null,
     remainingTotal,
   }
@@ -235,6 +255,7 @@ function validateAndBuildEvent(candidate, targetStatus) {
   const coverUrlRaw = strVal(candidate.coverUrl)
   const startAt = candidate.startAt === null ? null : strVal(candidate.startAt) || null
   const endAt = candidate.endAt === null ? null : strVal(candidate.endAt) || null
+  const saleEndAt = strVal(candidate.saleEndAt) || null
 
   if (!title) throw makeError(400, '請填寫活動名稱')
   if (title.length > 120) throw makeError(400, '活動名稱不可超過 120 字')
@@ -251,6 +272,12 @@ function validateAndBuildEvent(candidate, targetStatus) {
   }
   if (startAt && endAt && new Date(endAt).getTime() <= new Date(startAt).getTime()) {
     throw makeError(400, '結束時間必須晚於開始時間')
+  }
+  if (saleEndAt && Number.isNaN(new Date(saleEndAt).getTime())) {
+    throw makeError(400, '停售時間格式不正確')
+  }
+  if (saleEndAt && endAt && new Date(saleEndAt).getTime() > new Date(endAt).getTime()) {
+    throw makeError(400, '停售時間不可晚於結束時間')
   }
 
   const tiers = candidate.ticketTypes || []
@@ -291,6 +318,7 @@ function validateAndBuildEvent(candidate, targetStatus) {
     coverUrl: coverUrlRaw || DEFAULT_COVER_URL,
     startAt,
     endAt,
+    saleEndAt,
     status: targetStatus,
     ticketTypes: tiers,
   }
@@ -344,7 +372,8 @@ export const mockApi = {
       .trim()
       .toLowerCase()
     const list = db.events
-      .filter((ev) => ev.status === 'published' || ev.status === 'sold_out')
+      .filter((ev) => ev.status === 'published' && !isEventEnded(ev))
+      .sort((a, b) => new Date(a.startAt) - new Date(b.startAt))
       .map(decorateEvent)
       .filter((ev) => {
         const matchQ =
@@ -359,7 +388,7 @@ export const mockApi = {
   async eventDetail(id) {
     const db = loadDb()
     const ev = db.events.find((e) => e.id === id)
-    if (!ev || (ev.status !== 'published' && ev.status !== 'sold_out')) {
+    if (!ev || ev.status !== 'published') {
       throw makeError(404, '找不到此活動或活動尚未上架')
     }
     return { data: decorateEvent(ev) }
@@ -397,6 +426,7 @@ export const mockApi = {
     const db = loadDb()
     const user = getCurrentUser(db)
     if (!user) throw makeError(401, '請先登入會員')
+    if (user.role !== ROLES.MEMBER) throw makeError(403, '只有會員可以購票', 'FORBIDDEN')
     const qty = Number(quantity)
     if (!Number.isInteger(qty) || qty < 1 || qty > MAX_TICKETS_PER_ORDER) {
       throw makeError(400, `單筆限購 1～${MAX_TICKETS_PER_ORDER} 張整數`)
@@ -422,31 +452,27 @@ export const mockApi = {
         break
       }
     }
-    if (
-      !targetEvent ||
-      !targetTier ||
-      targetEvent.status === 'draft' ||
-      targetEvent.status === 'closed'
-    ) {
+    if (!targetEvent || !targetTier || targetEvent.status !== 'published') {
       throw makeError(404, '票種不存在或活動已下架')
     }
-    if (targetEvent.status === 'sold_out' || targetTier.remainingStock < qty) {
+    if (isSaleEnded(targetEvent)) {
+      throw makeError(409, '此活動已停止售票', 'SALE_ENDED')
+    }
+    if (targetTier.remainingStock < qty) {
       throw makeError(409, '票券剩餘庫存不足', 'OUT_OF_STOCK')
     }
 
     targetTier.remainingStock -= qty
-    if (targetEvent.ticketTypes.every((t) => Number(t.remainingStock) <= 0)) {
-      targetEvent.status = 'sold_out'
-    }
 
-    const orderNumber = `ORD-${Date.now().toString().slice(-6)}`
+    const today = toTaipeiDateTimeLocal(new Date().toISOString()).slice(0, 10).replaceAll('-', '')
+    const orderNumber = `ORD-${today}-${randomCode(6)}`
     const totalAmount = targetTier.price * qty
     const createdTickets = Array.from({ length: qty }, (_, idx) => ({
       id: `t-${Date.now()}-${idx}`,
       userId: user.id,
       eventId: targetEvent.id,
       ticketTypeId: targetTier.id,
-      ticketCode: `CTIX-2027-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+      ticketCode: `CTIX-${randomCode(4)}-${randomCode(4)}`,
       status: 'unused',
       usedAt: null,
       eventTitle: targetEvent.title,
@@ -494,22 +520,39 @@ export const mockApi = {
     return { data: list }
   },
 
-  async verifyTicket(code) {
+  // 檢查順序與里程碑 5 規格 #9 相同
+  async verifyTicket(code, eventId) {
     const db = loadDb()
     const user = requireOrganizer(db)
+    if (!eventId) throw makeError(400, '請先選擇要驗票的活動', 'VALIDATION_ERROR')
     const ticket = db.tickets.find((t) => t.ticketCode === code)
     if (!ticket) throw makeError(404, '查無此票號')
     const ev = db.events.find((e) => e.id === ticket.eventId)
     if (ev && ev.organizerId !== user.id) {
-      throw makeError(403, '非本主辦方活動票券')
+      throw makeError(403, '非本主辦方活動票券', 'FORBIDDEN')
+    }
+    if (ticket.eventId !== eventId) {
+      throw makeError(403, '此票券不屬於本活動', 'TICKET_EVENT_MISMATCH')
     }
     if (ticket.status === 'used') {
       throw makeError(409, '此票券已於稍早核銷使用', 'TICKET_ALREADY_USED')
     }
+    if (isEventEnded(ev)) {
+      throw makeError(409, '活動已結束，無法驗票', 'EVENT_ENDED')
+    }
     ticket.status = 'used'
     ticket.usedAt = new Date().toISOString()
     saveDb(db)
-    return { data: ticket }
+    const tier = ev?.ticketTypes.find((t) => t.id === ticket.ticketTypeId)
+    return {
+      data: {
+        ticketCode: ticket.ticketCode,
+        status: ticket.status,
+        usedAt: ticket.usedAt,
+        eventTitle: ev?.title ?? ticket.eventTitle,
+        ticketTypeName: tier?.name ?? ticket.ticketTypeName,
+      },
+    }
   },
 
   async organizerEvents() {
@@ -550,6 +593,7 @@ export const mockApi = {
         coverUrl: payload.coverUrl,
         startAt: payload.startAt,
         endAt: payload.endAt,
+        saleEndAt: payload.saleEndAt,
         ticketTypes: builtTiers,
       },
       targetStatus,
@@ -628,13 +672,7 @@ export const mockApi = {
       throw makeError(400, '已發布或下架的活動不能改回草稿')
     }
 
-    const requestedStatus =
-      payload.status !== undefined
-        ? payload.status
-        : ev.status === 'sold_out'
-          ? 'published'
-          : ev.status
-    const nextRemaining = nextTiers.reduce((acc, t) => acc + Number(t.remainingStock || 0), 0)
+    const requestedStatus = payload.status !== undefined ? payload.status : ev.status
 
     const candidate = {
       title: payload.title !== undefined ? payload.title : ev.title,
@@ -645,14 +683,11 @@ export const mockApi = {
       coverUrl: payload.coverUrl !== undefined ? payload.coverUrl : ev.coverUrl,
       startAt: payload.startAt !== undefined ? payload.startAt : ev.startAt,
       endAt: payload.endAt !== undefined ? payload.endAt : ev.endAt,
+      saleEndAt: payload.saleEndAt !== undefined ? payload.saleEndAt : ev.saleEndAt,
       ticketTypes: nextTiers,
     }
 
-    const validated = validateAndBuildEvent(candidate, requestedStatus)
-    if (validated.status === 'published') {
-      validated.status = nextRemaining > 0 ? 'published' : 'sold_out'
-    }
-    Object.assign(ev, validated)
+    Object.assign(ev, validateAndBuildEvent(candidate, requestedStatus))
     saveDb(db)
     return { data: decorateEvent(ev) }
   },
