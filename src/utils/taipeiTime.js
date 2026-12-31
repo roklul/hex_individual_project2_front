@@ -50,3 +50,19 @@ export function formatTaipeiDateTime(iso) {
     minute: '2-digit',
   })
 }
+
+/** 活動時間區間；同一天結束時只重複顯示時間，不重複日期 */
+export function formatTaipeiDateTimeRange(startIso, endIso) {
+  const start = formatTaipeiDateTime(startIso)
+  const end = formatTaipeiDateTime(endIso)
+  if (!start || !end) return start || end
+  const sameDay =
+    toTaipeiDateTimeLocal(startIso).slice(0, 10) === toTaipeiDateTimeLocal(endIso).slice(0, 10)
+  if (!sameDay) return `${start} – ${end}`
+  const endTime = new Date(endIso).toLocaleTimeString('zh-TW', {
+    timeZone: 'Asia/Taipei',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+  return `${start} – ${endTime}`
+}

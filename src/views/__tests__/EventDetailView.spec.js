@@ -39,7 +39,9 @@ const sampleEvent = {
   venue: 'Zepp New Taipei',
   city: '台北',
   category: '音樂演出',
-  startAt: '2027-01-18T19:30:00+08:00',
+  startAt: '2099-01-18T19:30:00+08:00',
+  endAt: '2099-01-18T22:30:00+08:00',
+  saleEndAt: null,
   ticketTypes: [
     { id: 'tier-1', name: '早鳥搖滾票', price: 1200, totalStock: 10, remainingStock: 5 },
   ],
@@ -65,7 +67,13 @@ describe('EventDetailView', () => {
       .mockResolvedValueOnce({ data: sampleEvent })
       .mockRejectedValueOnce(new Error('Network Error'))
     vi.mocked(orderApi.create).mockResolvedValueOnce({
-      data: { orderId: 'ORD-999999', status: 'paid' },
+      data: {
+        orderId: 'order-uuid',
+        orderNumber: 'ORD-20270105-7K3M9Q',
+        quantity: 1,
+        totalAmount: 1200,
+        status: 'paid',
+      },
     })
 
     const wrapper = mount(EventDetailView, {
@@ -77,8 +85,38 @@ describe('EventDetailView', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('購票成功')
-    expect(wrapper.text()).toContain('ORD-999999')
+    expect(wrapper.text()).toContain('ORD-20270105-7K3M9Q')
     expect(wrapper.text()).not.toContain('活動詳情載入失敗')
+
+    // 成功後收起選票區，避免誤按再買一次
+    expect(wrapper.find('button.btn-primary.btn-lg').exists()).toBe(false)
+    expect(wrapper.find('input[type="radio"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('前往我的票夾')
+
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === '再買一筆')
+      .trigger('click')
+    expect(wrapper.find('button.btn-primary.btn-lg').exists()).toBe(true)
+    expect(orderApi.create).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['已停止售票', { saleEndAt: '2020-01-01T00:00:00+08:00' }],
+    ['活動已結束', { startAt: '2020-01-01T10:00:00+08:00', endAt: '2020-01-01T12:00:00+08:00' }],
+  ])('%s時停用票種與購票按鈕', async (label, override) => {
+    const router = makeRouter()
+    await router.push('/events/ev-1')
+    await router.isReady()
+    vi.mocked(eventApi.detail).mockResolvedValueOnce({ data: { ...sampleEvent, ...override } })
+
+    const wrapper = mount(EventDetailView, { global: { plugins: [router] } })
+    await flushPromises()
+
+    const buyBtn = wrapper.find('button.btn-primary.btn-lg')
+    expect(buyBtn.text()).toBe(label)
+    expect(buyBtn.attributes('disabled')).toBeDefined()
+    expect(wrapper.find('input[type="radio"]').attributes('disabled')).toBeDefined()
   })
 
   it('下單回 409 庫存不足時，背景更新庫存並保留錯誤訊息', async () => {

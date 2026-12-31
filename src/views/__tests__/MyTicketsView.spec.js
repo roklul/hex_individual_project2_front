@@ -3,12 +3,15 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import MyTicketsView from '@/views/MyTicketsView.vue'
 import TicketScanView from '@/views/organizer/TicketScanView.vue'
-import { ticketApi } from '@/api'
+import { organizerApi, ticketApi } from '@/api'
 
 vi.mock('@/api', () => ({
   ticketApi: {
     mine: vi.fn(),
     verify: vi.fn(),
+  },
+  organizerApi: {
+    events: vi.fn(),
   },
 }))
 
@@ -97,22 +100,55 @@ describe('MyTicketsView & TicketScanView', () => {
     expect(wrapper.text()).not.toContain('CTIX-2027-A8F1')
   })
 
-  it('掃碼頁支援手動輸入小寫票號並自動轉大寫核銷與顯示蓋章結果', async () => {
+  it('掃碼頁要先選活動；手動輸入小寫票號會轉大寫，結果顯示活動與票種', async () => {
     const router = makeRouter()
     await router.push('/organizer/scan')
     await router.isReady()
 
     vi.mocked(ticketApi.verify).mockResolvedValueOnce({
-      data: { ticketCode: 'CTIX-2027-A8F1', eventTitle: '午夜噪音祭' },
+      data: {
+        ticketCode: 'CTIX-2027-A8F1',
+        eventTitle: '午夜噪音祭',
+        ticketTypeName: '早鳥搖滾票',
+      },
+    })
+    vi.mocked(organizerApi.events).mockResolvedValueOnce({
+      data: [
+        { id: 'ev-draft', title: '草稿活動', status: 'draft', startAt: null, endAt: null },
+        {
+          id: 'ev-past',
+          title: '已結束活動',
+          status: 'closed',
+          startAt: '2020-01-01T10:00:00+08:00',
+          endAt: '2020-01-01T12:00:00+08:00',
+        },
+        {
+          id: 'ev-1',
+          title: '午夜噪音祭',
+          status: 'published',
+          startAt: '2099-01-01T10:00:00+08:00',
+          endAt: '2099-01-01T12:00:00+08:00',
+        },
+      ],
     })
 
     const wrapper = mount(TicketScanView, { global: { plugins: [router] } })
+    await flushPromises()
+
+    expect(wrapper.find('.mock-qr-stream').exists()).toBe(false)
+    expect(wrapper.find('#manualCode').attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).not.toContain('草稿活動')
+    expect(wrapper.find('option[value="ev-past"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.find('#scanEvent').setValue('ev-1')
+    expect(wrapper.find('.mock-qr-stream').exists()).toBe(true)
     await wrapper.find('#manualCode').setValue('ctix-2027-a8f1')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
-    expect(ticketApi.verify).toHaveBeenCalledWith('CTIX-2027-A8F1')
+    expect(ticketApi.verify).toHaveBeenCalledWith('CTIX-2027-A8F1', 'ev-1')
     expect(wrapper.text()).toContain('驗票成功')
     expect(wrapper.text()).toContain('CTIX-2027-A8F1')
+    expect(wrapper.text()).toContain('票種：早鳥搖滾票')
   })
 })

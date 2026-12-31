@@ -69,7 +69,7 @@ async function submit() {
   } catch (err) {
     errorMessage.value = getErrorMessage(
       err,
-      mode.value === 'login' ? '帳號或密碼錯誤，或伺服器尚未啟動' : '註冊失敗，請確認欄位內容',
+      mode.value === 'login' ? '登入失敗，請確認帳號與密碼' : '註冊失敗，請確認欄位內容',
     )
   } finally {
     loading.value = false
@@ -87,16 +87,15 @@ async function submit() {
         <p class="small text-body-secondary mb-0">
           {{
             mode === 'login'
-              ? '無狀態 JWT 驗證，登入後即可搶票與開啟電子票夾'
-              : '公開註冊將建立一般購票會員（主辦方帳號由系統預建）'
+              ? '登入後即可購票與查看電子票夾'
+              : '註冊後即可購票；主辦方帳號由平台提供'
           }}
         </p>
       </div>
 
       <div v-if="mode === 'login'" class="p-3 rounded-4 bg-light border mb-4">
         <p class="small fw-bold mb-2">
-          <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Demo 快速體驗（一鍵帶入 Seed
-          測試帳號）
+          <i class="bi bi-lightning-charge-fill text-warning me-1"></i>快速體驗：使用測試帳號
         </p>
         <div class="d-flex flex-wrap gap-2">
           <button

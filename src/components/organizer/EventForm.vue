@@ -30,6 +30,7 @@ const form = reactive({
   coverUrl: '',
   startAt: '',
   endAt: '',
+  saleEndAt: '',
   ticketTypes: [makeEmptyTier()],
 })
 
@@ -57,6 +58,7 @@ watch(
       form.coverUrl = ''
       form.startAt = ''
       form.endAt = ''
+      form.saleEndAt = ''
       form.ticketTypes = [makeEmptyTier()]
       return
     }
@@ -68,6 +70,7 @@ watch(
     form.coverUrl = ev.coverUrl || ''
     form.startAt = toTaipeiDateTimeLocal(ev.startAt)
     form.endAt = toTaipeiDateTimeLocal(ev.endAt)
+    form.saleEndAt = toTaipeiDateTimeLocal(ev.saleEndAt)
     form.ticketTypes =
       Array.isArray(ev.ticketTypes) && ev.ticketTypes.length > 0
         ? ev.ticketTypes.map((t) => ({
@@ -127,11 +130,15 @@ function validate(targetStatus) {
 
   const startIso = fromTaipeiDateTimeLocal(form.startAt)
   const endIso = fromTaipeiDateTimeLocal(form.endAt)
+  const saleEndIso = fromTaipeiDateTimeLocal(form.saleEndAt)
 
   if (requireAll && !startIso) errors.startAt = '上架時開始時間為必填'
   if (requireAll && !endIso) errors.endAt = '上架時結束時間為必填'
   if (startIso && endIso && new Date(endIso).getTime() <= new Date(startIso).getTime()) {
     errors.endAt = '結束時間必須晚於開始時間'
+  }
+  if (saleEndIso && endIso && new Date(saleEndIso).getTime() > new Date(endIso).getTime()) {
+    errors.saleEndAt = '停售時間不可晚於結束時間'
   }
 
   if (requireAll && form.ticketTypes.length === 0) {
@@ -179,6 +186,7 @@ function handleSave(targetStatus) {
 
   const startIso = fromTaipeiDateTimeLocal(form.startAt)
   const endIso = fromTaipeiDateTimeLocal(form.endAt)
+  const saleEndIso = fromTaipeiDateTimeLocal(form.saleEndAt)
 
   const tiersToSubmit = form.ticketTypes
     .filter((t) => {
@@ -206,6 +214,7 @@ function handleSave(targetStatus) {
     coverUrl: form.coverUrl.trim(),
     startAt: startIso || null,
     endAt: endIso || null,
+    saleEndAt: saleEndIso || null,
     status: targetStatus,
     ticketTypes: tiersToSubmit,
   }
@@ -276,6 +285,7 @@ function handleSave(targetStatus) {
         />
         <datalist id="evCityOptions">
           <option value="台北" />
+          <option value="新北" />
           <option value="台中" />
           <option value="台南" />
           <option value="高雄" />
@@ -307,6 +317,21 @@ function handleSave(targetStatus) {
         <input id="evEndAt" v-model="form.endAt" type="datetime-local" class="form-control" />
         <div v-if="fieldErrors.endAt" class="invalid-feedback d-block">
           {{ fieldErrors.endAt }}
+        </div>
+      </div>
+
+      <div class="col-12 col-md-6">
+        <label class="form-label fw-bold" for="evSaleEndAt">停售時間（選填，台北時間）</label>
+        <input
+          id="evSaleEndAt"
+          v-model="form.saleEndAt"
+          type="datetime-local"
+          class="form-control"
+          aria-describedby="evSaleEndAtHelp"
+        />
+        <div id="evSaleEndAtHelp" class="form-text">留空就賣到活動結束</div>
+        <div v-if="fieldErrors.saleEndAt" class="invalid-feedback d-block">
+          {{ fieldErrors.saleEndAt }}
         </div>
       </div>
 

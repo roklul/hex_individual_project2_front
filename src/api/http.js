@@ -24,7 +24,7 @@ http.interceptors.request.use((config) => {
 
 export function getErrorMessage(err, fallback = '系統連線異常，請稍後再試') {
   if (err?.code === 'ECONNABORTED') {
-    return '雲端服務與資料庫喚醒超時，請再試一次'
+    return '連線逾時，請再試一次'
   }
   if (!err?.response) {
     return '無法連線到伺服器，請稍後再試'
